@@ -11,9 +11,9 @@ A standalone JAR that adds **Cloud Preview** to **Vaadin Copilot Test mode**. It
 
 ```xml
 <dependency>
-    <groupId>com.example</groupId>
-    <artifactId>copilot-cloud-plugin</artifactId>
-    <version>1.0-SNAPSHOT</version>
+    <groupId>com.github.abdullahtellioglu</groupId>
+    <artifactId>copilot-cloud-preview-plugin</artifactId>
+    <version>0.0.1</version>
     <optional>true</optional>
 </dependency>
 ```
