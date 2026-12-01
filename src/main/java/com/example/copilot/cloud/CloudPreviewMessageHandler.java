@@ -14,6 +14,7 @@ import tools.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.slf4j.event.Level;
 
 /** Standalone Copilot integration. File and network work never blocks its websocket thread. */
 public final class CloudPreviewMessageHandler implements DevToolsMessageHandler {
@@ -24,7 +25,7 @@ public final class CloudPreviewMessageHandler implements DevToolsMessageHandler 
     private volatile CloudPreviewService service;
 
     @Override
-    public void handleConnect(DevToolsInterface devTools) { LOG.info("Cloud preview devtools connected"); }
+    public void handleConnect(DevToolsInterface devTools) { LOG.debug("Cloud preview devtools connected"); }
 
     @Override
     public boolean handleMessage(String command, JsonNode data, DevToolsInterface devTools) {
@@ -38,7 +39,8 @@ public final class CloudPreviewMessageHandler implements DevToolsMessageHandler 
         Thread.ofVirtual().name("copilot-cloud-preview").start(() -> {
             long started = System.nanoTime();
             try (var ignored = MDC.putCloseable("cloudPreviewRequestId", requestId)) {
-                LOG.info("Cloud preview command started command={} requestId={}", command, requestId);
+                LOG.atLevel(UPLOAD.equals(command) ? Level.INFO : Level.DEBUG)
+                        .log("Cloud preview command started command={} requestId={}", command, requestId);
                 if (CONTEXT.equals(command)) {
                     send(devTools, "cloud-preview-result", requestId, service().localContext());
                 } else if (UPLOAD.equals(command)) {
@@ -54,7 +56,8 @@ public final class CloudPreviewMessageHandler implements DevToolsMessageHandler 
                         e.getClass().getSimpleName());
                 send(devTools, "cloud-preview-result", requestId, CloudPreviewService.error(e));
             } finally {
-                LOG.info("Cloud preview command finished command={} requestId={} elapsedMs={}", command, requestId,
+                LOG.atLevel(UPLOAD.equals(command) ? Level.INFO : Level.DEBUG)
+                        .log("Cloud preview command finished command={} requestId={} elapsedMs={}", command, requestId,
                         (System.nanoTime() - started) / 1_000_000);
             }
         });
@@ -83,7 +86,9 @@ public final class CloudPreviewMessageHandler implements DevToolsMessageHandler 
     private static void send(DevToolsInterface devTools, String command, String requestId, Map<String, Object> body) {
         var result = new LinkedHashMap<>(body);
         result.put("requestId", requestId);
-        LOG.info("Cloud preview message command={} requestId={} projectId={} phase={} lifecycle={} deployment={} errorCode={}",
+        Level level = body.containsKey("error") ? Level.WARN
+                : "cloud-preview-progress".equals(command) ? Level.INFO : Level.DEBUG;
+        LOG.atLevel(level).log("Cloud preview message command={} requestId={} projectId={} phase={} lifecycle={} deployment={} errorCode={}",
                 command, requestId, body.getOrDefault("projectId", ""), body.getOrDefault("phase", ""),
                 body.getOrDefault("status", ""), body.getOrDefault("deploymentStatus", ""), body.getOrDefault("errorCode", ""));
         devTools.send(command, result);

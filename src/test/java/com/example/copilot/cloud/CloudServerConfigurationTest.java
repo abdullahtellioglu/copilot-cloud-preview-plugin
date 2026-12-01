@@ -18,7 +18,7 @@ class CloudServerConfigurationTest {
     void otherAndUnsetEnvironmentsUsePublicServer() {
         for (var environment : java.util.List.of(Map.<String, String>of(), Map.of("ENVIRONMENT", "prod"),
                 Map.of("ENVIRONMENT", "staging"), Map.of("ENVIRONMENT", ""))) {
-            assertEquals("https://www.vaadinpreview-feature.win", CloudServerConfiguration.serverUrl(new Properties(), environment));
+            assertEquals("http://www.vaadinpreview-feature.win", CloudServerConfiguration.serverUrl(new Properties(), environment));
         }
     }
 

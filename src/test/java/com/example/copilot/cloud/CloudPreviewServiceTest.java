@@ -48,12 +48,60 @@ class CloudPreviewServiceTest {
     void stop() { if (cloud != null) cloud.close(); }
 
     private CloudPreviewService service(String email) {
-        return new CloudPreviewService(new CloudPreviewClient(cloud.uri()), () -> root, () -> email, () -> "machine-one");
+        return service(email, Map::of);
+    }
+
+    private CloudPreviewService service(String email, java.util.function.Supplier<Map<String, String>> keys) {
+        return new CloudPreviewService(new CloudPreviewClient(cloud.uri(), java.net.http.HttpClient.newHttpClient(), keys),
+                () -> root, () -> email, () -> "machine-one");
+    }
+
+    @Test
+    void registrationSendsAvailableLicenseKeysAndOmitsMissingOrBlankKeys() throws Exception {
+        var keys = new AtomicReference<Map<String, String>>(Map.of());
+        var client = new CloudPreviewClient(cloud.uri(), java.net.http.HttpClient.newHttpClient(), keys::get);
+        List<Map<String, String>> cases = List.of(
+                Map.of("proKey", "pro-test-secret", "offlineKey", "offline-test-jwt"),
+                Map.of("proKey", "pro-only-secret"), Map.of("offlineKey", "offline-only-jwt"),
+                Map.of(), Map.of("proKey", " ", "offlineKey", ""));
+        for (Map<String, String> example : cases) {
+            keys.set(example);
+            client.create("stable-project-hash", "person@example.com", "prod");
+            var body = cloud.creates.getLast();
+            assertEquals("stable-project-hash", body.path("clientProjectId").asString());
+            assertEquals("person@example.com", body.path("email").asString());
+            assertEquals("prod", body.path("activeProfile").asString());
+            for (String field : new String[]{"proKey", "offlineKey"}) {
+                String expected = example.get(field);
+                if (expected == null || expected.isBlank()) assertFalse(body.has(field));
+                else assertEquals(expected, body.path(field).asString());
+            }
+        }
+    }
+
+    @Test
+    void refreshesKeysDuringUploadAndNeverIncludesThemInBrowserStateOrProgress() throws Exception {
+        var keys = new AtomicReference<>(Map.of("proKey", "first-pro-secret", "offlineKey", "first-offline-jwt"));
+        var service = service("person@example.com", keys::get);
+        var state = service.state();
+        assertEquals("first-pro-secret", cloud.creates.getFirst().path("proKey").asString());
+        assertFalse(state.containsKey("proKey"));
+        assertFalse(state.containsKey("offlineKey"));
+        keys.set(Map.of("proKey", "updated-pro-secret", "offlineKey", "updated-offline-jwt"));
+        List<Map<String, Object>> progress = new ArrayList<>();
+        var uploaded = service.upload("prod", progress::add);
+        for (var request : cloud.creates.subList(1, cloud.creates.size())) {
+            assertEquals("updated-pro-secret", request.path("proKey").asString());
+            assertEquals("updated-offline-jwt", request.path("offlineKey").asString());
+        }
+        assertFalse(uploaded.toString().contains("updated-pro-secret"));
+        assertFalse(uploaded.toString().contains("updated-offline-jwt"));
+        assertTrue(progress.stream().noneMatch(message -> message.toString().contains("secret") || message.toString().contains("jwt")));
     }
 
     @Test
     void initialContextIsEntirelyLocalAndDoesNotLookUpAccountOrContactCloud() throws Exception {
-        var service = new CloudPreviewService(new CloudPreviewClient(cloud.uri()), () -> root,
+        var service = new CloudPreviewService(new CloudPreviewClient(cloud.uri(), java.net.http.HttpClient.newHttpClient(), Map::of), () -> root,
                 () -> { throw new AssertionError("Account lookup must wait for user interaction"); },
                 () -> { throw new AssertionError("Machine ID is not needed for root detection"); });
         var context = service.localContext();
@@ -228,11 +276,14 @@ class CloudPreviewServiceTest {
     @Test
     void httpLogsIncludeCorrelationAndRequestTimingWithoutAccountOrBodyContents() throws Exception {
         var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(CloudPreviewClient.class);
+        var previousLevel = logger.getLevel();
+        logger.setLevel(ch.qos.logback.classic.Level.DEBUG);
         var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
         appender.start();
         logger.addAppender(appender);
         try (var ignored = org.slf4j.MDC.putCloseable("cloudPreviewRequestId", "test-cloud-trace")) {
-            service("private-user@example.com").state();
+            service("private-user@example.com", () -> Map.of("proKey", "private-pro-test-secret",
+                    "offlineKey", "private-offline-test-jwt")).state();
             String logs = appender.list.stream().map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
                     .collect(java.util.stream.Collectors.joining("\n"));
             assertTrue(logs.contains("id=test-cloud-trace method=POST"));
@@ -240,9 +291,37 @@ class CloudPreviewServiceTest {
             assertTrue(logs.contains("elapsedMs="));
             assertFalse(logs.contains("private-user@example.com"));
             assertFalse(logs.contains(root.toString()));
+            assertFalse(logs.contains("private-pro-test-secret"));
+            assertFalse(logs.contains("private-offline-test-jwt"));
             assertEquals("test-cloud-trace", cloud.lastTraceId);
         } finally {
             logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
+            appender.stop();
+        }
+    }
+
+    @Test
+    void successfulStatusPollingIsQuietAtInfoButFailuresAreStillLogged() throws Exception {
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(CloudPreviewClient.class);
+        var previousLevel = logger.getLevel();
+        logger.setLevel(ch.qos.logback.classic.Level.INFO);
+        var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            var service = service("person@example.com");
+            service.state();
+            appender.list.clear();
+            service.state();
+            service.state();
+            assertTrue(appender.list.isEmpty(), "successful status polls should not emit INFO logs");
+            cloud.statusError = 503;
+            service.state();
+            assertTrue(appender.list.stream().anyMatch(event -> event.getLevel() == ch.qos.logback.classic.Level.WARN));
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
             appender.stop();
         }
     }

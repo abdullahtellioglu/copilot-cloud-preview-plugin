@@ -42,7 +42,7 @@ Add the JitPack repository to your pom.xml to add this repository as dependency:
 
 ## Cloud connection
 
-Set `ENVIRONMENT=local` on the host application to use **http://localhost:8000**. Every other value, including an unset environment, uses **https://www.vaadinpreview-feature.win**. The JVM property `-Denvironment=local` is also supported and takes precedence over `ENVIRONMENT`.
+Set `ENVIRONMENT=local` on the host application to use **http://localhost:8000**. Every other value, including an unset environment, uses **http://www.vaadinpreview-feature.win**. The JVM property `-Denvironment=local` is also supported and takes precedence over `ENVIRONMENT`.
 
 An explicit server URL still overrides environment-based selection. Set either:
 
@@ -66,7 +66,7 @@ Opening the panel or clicking the header refresh icon creates or finds the serve
 
 An existing project's preview link is recovered through idempotent registration when the panel opens after a browser or application restart. **Upload again** reuses the same server project ID. The plugin packages and validates source before stopping a queued, running, or failed previous deployment, then updates the profile and uploads replacement source. **Retry deployment** on a failed or missing preview packages a fresh snapshot of the current project and uses the same replacement upload flow. It does not run an old server archive. Starting or terminating deployments must finish their transition before another upload, as required by the server API. Failed upload requests are not retried automatically; status polling continues so an accepted upload can still be detected after a response timeout.
 
-The referenced cloud server currently has unauthenticated REST endpoints. The plugin requires Vaadin login before upload; it does not add authentication to the cloud server. License keys are not sent to the cloud server by this plugin.
+The referenced cloud server currently has unauthenticated REST endpoints. The plugin requires Vaadin login before upload; it does not add authentication to the cloud server. Project registration includes the locally available `proKey` from `LocalProKey.get().getProKey()` and `offlineKey` from `LocalOfflineKey.get().getJwtData()`, alongside `clientProjectId`, `email`, and the selected profile when applicable. Keys are read on every registration; missing or blank keys are omitted to preserve previously stored server values. They are sent only from Java to the configured cloud server, never to the browser or inside the source ZIP, and are not logged.
 
 ## Source archive
 
@@ -93,6 +93,6 @@ Java tests use a local HTTP fixture to exercise registration, real multipart ZIP
 
 ## Server-side diagnostics
 
-Java logs under `com.example.copilot.cloud` include development-tools command IDs, upload progress, HTTP methods and URLs, response status codes, elapsed milliseconds, project lifecycle/deployment status, and failure stages. An `X-Request-ID` header correlates cloud requests. JSON bodies, account emails, license keys, and ZIP contents are not logged. Browser diagnostic logs are disabled.
+Java logs under `com.example.copilot.cloud` keep upload operations and progress at INFO and failures at WARN. Routine state commands, successful HTTP status polls, request-start details, and response metadata are DEBUG only. Set `logging.level.com.example.copilot.cloud=DEBUG` in the host application to see those details when troubleshooting. An `X-Request-ID` header correlates cloud requests. JSON bodies, account emails, license keys, and ZIP contents are not logged. Browser diagnostic logs are disabled.
 
 Browser module URLs include a hash of the packaged JavaScript to avoid stale cached assets after a rebuild. Restart the host application and refresh its page once after updating the plugin JAR.
