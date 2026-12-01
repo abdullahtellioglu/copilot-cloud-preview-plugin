@@ -1,5 +1,7 @@
 # Copilot Cloud Preview Plugin
 
+> **Disclaimer:** This project is a proof of concept (POC) for experimentation and demonstration only. **Do not use it in production.** It is provided as-is, without warranties. Use it at your own risk. The author accepts no responsibility for any damage, data loss, security incidents, costs, or other adverse consequences resulting from its use.
+
 A standalone JAR that adds **Cloud Preview** to **Vaadin Copilot Test mode**. It targets Vaadin 25.4.0-beta4 and uses the Vaadin BOM to select matching Copilot and Flow APIs. All platform dependencies are provided by the host; the plugin does not bundle or shade them. JSON operations reuse Flow's `JacksonUtils`.
 
 ## Use
