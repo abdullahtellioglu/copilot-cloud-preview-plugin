@@ -26,9 +26,23 @@ The fields and upload control use Vaadin components. While uploading or waiting 
 
 When signed out, the button reads **Upload (Vaadin login required)**. Clicking it calls Copilot's existing `window.Vaadin.copilot._uiState.setLoginCheckActive(true)`. The panel reads Copilot's existing `userInfo` state; there is no plugin login handler, injected login script, separate popup, or credential form. The upload backend also requires user information verified by Copilot, and uses that account's email.
 
+
+Add the JitPack repository to your pom.xml to add this repository as dependency:
+
+```xml
+<repositories>
+    <repository>
+        <id>jitpack.io</id>
+        <url>https://jitpack.io</url>
+    </repository>
+</repositories>
+```
+
 ## Cloud connection
 
-The default server is **http://localhost:8000**. To point the host application's JVM at another server, set either:
+Set `ENVIRONMENT=local` on the host application to use **http://localhost:8000**. Every other value, including an unset environment, uses **https://www.vaadinpreview-feature.win**. The JVM property `-Denvironment=local` is also supported and takes precedence over `ENVIRONMENT`.
+
+An explicit server URL still overrides environment-based selection. Set either:
 
 ```sh
 -Dcopilot.cloud.server-url=http://localhost:8000

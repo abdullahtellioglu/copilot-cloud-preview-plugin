@@ -65,8 +65,7 @@ public final class CloudPreviewMessageHandler implements DevToolsMessageHandler 
         if (service == null) {
             synchronized (this) {
                 if (service == null) {
-                    String server = System.getProperty("copilot.cloud.server-url",
-                            System.getenv().getOrDefault("COPILOT_CLOUD_SERVER_URL", "http://localhost:8000"));
+                    String server = CloudServerConfiguration.serverUrl(System.getProperties(), System.getenv());
                     service = new CloudPreviewService(new CloudPreviewClient(URI.create(server)), () -> {
                         var manager = ProjectFileManager.get();
                         if (manager == null) throw new IllegalStateException("Copilot is still detecting the project root.");
